@@ -1,0 +1,225 @@
+#INFO: **** input file is /scratch/hpc-prf-dyncrys/eprop2d1_Jan/39_gw_p44/0171_mgo_gap_all_electron_pyscf/hf_at_pbe_mgo.py ****
+"""MgO, PBE and Hartree-Fock eigenvalues with PBE orbitals (PySCF, Gaussian density fitting), basis set read from the CP2K input.
+Usage: hf_at_pbe_mgo.py <ae|gth> <nk>"""
+import re, sys
+import numpy as np
+from pyscf.pbc import gto, dft
+which, nk = sys.argv[1], int(sys.argv[2]); eV = 27.211386
+text = open(f"{which}.inp").read()
+def basis(el):
+    lines = [l.split() for l in re.search(r"&KIND %s\n.*?&BASIS ORB\n(.*?)&END BASIS" % el, text, re.S)[1].strip().split("\n")]
+    return [[int(lines[1 + 2*i][1]), [float(lines[2 + 2*i][0]), 1.0]] for i in range(int(lines[0][0]))]
+cell = gto.Cell()
+cell.a = np.array([[float(v) for v in re.search(r"(?m)^\s*%s\s+(\S+)\s+(\S+)\s+(\S+)" % x, text[text.index("&CELL"):]).groups()] for x in "ABC"])
+half = 0.5 * cell.a.sum(0)
+cell.atom = [["Mg", (0, 0, 0)], ["O", tuple(half)]]
+cell.basis = {"Mg": basis("Mg"), "O": basis("O")}
+if which == "gth": cell.pseudo = {"Mg": "gth-pbe-q10", "O": "gth-pbe-q6"}
+cell.verbose = 4; cell.precision = 1e-9; cell.build()
+print("cell", cell.a, "atoms", cell.atom, "electrons", cell.nelectron)
+kpts = cell.make_kpts([nk] * 3)
+kmf = dft.KRKS(cell, kpts).density_fit(auxbasis="def2-universal-jkfit"); kmf.xc = "pbe"; kmf.conv_tol = 1e-8; kmf.kernel()
+dm = kmf.make_rdm1(); C = kmf.mo_coeff; n = cell.nelectron // 2
+_, _, vxc = kmf._numint.nr_rks(cell, kmf.grids, kmf.xc, dm, kpts=kpts)
+kx = kmf.with_df.get_jk(dm, kpts=kpts, with_j=False, exxdiv="ewald")[1]
+d = lambda m: np.einsum("mi,mn,ni->i", C[0].conj(), m, C[0]).real * eV
+e = np.array(kmf.mo_energy[0]) * eV; sx = d(-0.5 * kx[0]); vx = d(vxc[0])
+print("RESULT", which, nk, "AOs", cell.nao, "PBE gap at Gamma %.3f HF@PBE gap %.3f eV" % (e[n] - e[n-1], (e+sx-vx)[n] - (e+sx-vx)[n-1]))
+for i in (n-1, n): print("RESULT band %d e %.3f Sx %.3f vxc %.3f" % (i+1, e[i], sx[i], vx[i]))
+#INFO: ******************** input file end ********************
+
+
+System: uname_result(system='Linux', node='cn0612', release='5.14.0-687.64.1.el9_8.x86_64', version='#1 SMP PREEMPT_DYNAMIC Mon Nov 2 15:56:59 UTC 2026', machine='x86_64')  Threads 64
+Python 3.12.3 (main, May  5 2025, 08:47:39) [GCC 13.3.0]
+numpy 2.5.5  scipy 1.18.1  h5py 3.16.0
+Date: Wed Dec 30 02:06:44 2026
+PySCF version 2.15.1
+PySCF path  /scratch/hpc-prf-dyncrys/eprop2d1_Jan/39_gw_p44/0002_pyscf_reference/venv/lib/python3.12/site-packages/pyscf
+
+[ENV] PYSCF_TMPDIR /scratch/hpc-prf-dyncrys/eprop2d1_Jan/39_gw_p44/0171_mgo_gap_all_electron_pyscf/tmp
+[ENV] PYSCF_MAX_MEMORY 200000
+[CONFIG] conf_file None
+[INPUT] verbose = 4
+[INPUT] num. atoms = 2
+[INPUT] num. electrons = 16
+[INPUT] charge = 0
+[INPUT] spin (= nelec alpha-beta = 2S) = 0
+[INPUT] symmetry False subgroup None
+[INPUT] Mole.unit = angstrom
+[INPUT] Symbol           X                Y                Z      unit          X                Y                Z       unit  Magmom
+[INPUT]  1 Mg     0.000000000000   0.000000000000   0.000000000000 AA    0.000000000000   0.000000000000   0.000000000000 Bohr   0.0
+[INPUT]  2 O      2.105500000000   2.105500000000   2.105500000000 AA    3.978818355272   3.978818355272   3.978818355272 Bohr   0.0
+
+nuclear repulsion = -47.3953018778645
+number of shells = 27
+number of NR pGTOs = 75
+number of NR cGTOs = 75
+basis = {'Mg': [[0, [12.859785199, 1.0]], [0, [2.8951804339, 1.0]], [0, [1.196045471, 1.0]], [0, [0.5432945116, 1.0]], [0, [0.1009910409, 1.0]], [1, [13.120503032, 1.0]], [1, [4.6257503609, 1.0]], [1, [1.6695211016, 1.0]], [1, [0.585510121, 1.0]], [1, [0.1891479619, 1.0]], [1, [0.0821173225, 1.0]], [2, [3.444, 1.0]], [2, [0.29, 1.0]], [2, [0.0821173225, 1.0]]], 'O': [[0, [12.260860728, 1.0]], [0, [4.9987076005, 1.0]], [0, [1.1703108158, 1.0]], [0, [0.4647474099, 1.0]], [0, [0.1850453636, 1.0]], [1, [14.627049379, 1.0]], [1, [4.4501223456, 1.0]], [1, [1.5275799647, 1.0]], [1, [0.5293511794, 1.0]], [1, [0.1747842127, 1.0]], [2, [2.314, 1.0]], [2, [0.645, 1.0]], [3, [1.428, 1.0]]]}
+ecp = {}
+CPU time:        13.37
+lattice vectors  a1 [0.000000000, 3.978818355, 3.978818355]
+                 a2 [3.978818355, 0.000000000, 3.978818355]
+                 a3 [3.978818355, 3.978818355, 0.000000000]
+dimension = 3
+low_dim_ft_type = None
+Cell volume = 125.977
+rcut = 29.012860439045888 (nimgs = [7 7 7])
+precision = 1e-09
+pseudo = {'Mg': 'gth-pbe-q10', 'O': 'gth-pbe-q6'}
+ke_cutoff = 1889.464538230499
+    = [113 113 113] mesh (1442897 PWs)
+cell [[0.     2.1055 2.1055]
+ [2.1055 0.     2.1055]
+ [2.1055 2.1055 0.    ]] atoms [['Mg', (0, 0, 0)], ['O', (np.float64(2.1055), np.float64(2.1055), np.float64(2.1055))]] electrons 16
+
+
+******** <class 'pyscf.pbc.dft.krks.KRKS'> ********
+method = KRKS
+initial guess = minao
+damping factor = 0
+level_shift factor = 0
+DIIS = <class 'pyscf.scf.diis.CDIIS'>
+diis_start_cycle = 1
+diis_space = 8
+diis_damp = 0
+SCF conv_tol = 1e-08
+SCF conv_tol_grad = None
+SCF max_cycles = 50
+direct_scf = True
+direct_scf_tol = 1e-13
+chkfile to save SCF result = /scratch/hpc-prf-dyncrys/eprop2d1_Jan/39_gw_p44/0171_mgo_gap_all_electron_pyscf/tmp/tmpefg_cw9i
+max_memory 200000 MB (current use 95 MB)
+
+
+******** PBC SCF flags ********
+N kpts = 27
+Exchange divergence treatment (exxdiv) = ewald
+    madelung (= occupied orbital energy shift) = 0.19205291892918674
+    Total energy shift due to Ewald probe charge = -1/2 * Nelec*madelung = -1.53642335143
+DF object = <pyscf.pbc.df.df.GDF object at 0x148ed5fe5340>
+XC functionals = pbe
+small_rho_cutoff = 0
+radial grids: 
+    Treutler-Ahlrichs [JCP 102, 346 (1995); DOI:10.1063/1.469408] (M4) radial grids
+    
+becke partition: Becke, JCP 88, 2547 (1988); DOI:10.1063/1.454033
+pruning grids: <function nwchem_prune at 0x148ed5a25da0>
+grids dens level: 3
+symmetrized grids: False
+atomic radii adjust function: <function treutler_atomic_radii_adjust at 0x148ed5a26340>
+Set gradient conv threshold to 0.0001
+
+
+******** <class 'pyscf.pbc.df.rsdf_builder._RSNucBuilder'> ********
+mesh = [9 9 9] (729 PWs)
+ke_cutoff = 9.974967801302395
+omega = 0.3781381559852997
+exclude_d_aux = False
+exclude_dd_block = True
+j2c_eig_always = False
+has_long_range = True
+tot grids = 32394
+cell vol = 125.977311  sum(weights) = 126.129657
+nelec by numeric integration = 16.002967915544115
+
+
+******** <class 'pyscf.pbc.df.df.GDF'> ********
+auxbasis = def2-universal-jkfit
+exp_to_discard = None
+_cderi_to_save = /scratch/hpc-prf-dyncrys/eprop2d1_Jan/39_gw_p44/0171_mgo_gap_all_electron_pyscf/tmp/tmpswdngzrb
+len(kpts) = 27
+Drop 0 primitive fitting functions
+make aux basis, num shells = 59, num cGTOs = 189
+auxcell.rcut 29.449439821207438
+
+
+******** <class 'pyscf.pbc.df.rsdf_builder._RSGDFBuilder'> ********
+mesh = [7 7 7] (343 PWs)
+ke_cutoff = 5.610919388232596
+omega = 0.2822078362144281
+exclude_d_aux = True
+exclude_dd_block = True
+j2c_eig_always = False
+has_long_range = True
+init E= -76.2377764260557
+kpt 0: 3 small eigenvectors of overlap matrix removed
+kpt 1: 2 small eigenvectors of overlap matrix removed
+kpt 2: 2 small eigenvectors of overlap matrix removed
+kpt 3: 2 small eigenvectors of overlap matrix removed
+kpt 4: 2 small eigenvectors of overlap matrix removed
+kpt 5: 2 small eigenvectors of overlap matrix removed
+kpt 6: 2 small eigenvectors of overlap matrix removed
+kpt 7: 2 small eigenvectors of overlap matrix removed
+kpt 8: 2 small eigenvectors of overlap matrix removed
+kpt 9: 2 small eigenvectors of overlap matrix removed
+kpt 10: 2 small eigenvectors of overlap matrix removed
+kpt 11: 2 small eigenvectors of overlap matrix removed
+kpt 12: 2 small eigenvectors of overlap matrix removed
+kpt 13: 2 small eigenvectors of overlap matrix removed
+kpt 14: 2 small eigenvectors of overlap matrix removed
+kpt 15: 2 small eigenvectors of overlap matrix removed
+kpt 16: 2 small eigenvectors of overlap matrix removed
+kpt 17: 2 small eigenvectors of overlap matrix removed
+kpt 18: 2 small eigenvectors of overlap matrix removed
+kpt 19: 2 small eigenvectors of overlap matrix removed
+kpt 20: 2 small eigenvectors of overlap matrix removed
+kpt 21: 2 small eigenvectors of overlap matrix removed
+kpt 22: 2 small eigenvectors of overlap matrix removed
+kpt 23: 2 small eigenvectors of overlap matrix removed
+kpt 24: 2 small eigenvectors of overlap matrix removed
+kpt 25: 2 small eigenvectors of overlap matrix removed
+kpt 26: 2 small eigenvectors of overlap matrix removed
+  HOMO = 0.185799548736  LUMO = 0.424878019663  gap/eV = 6.50566
+nelec by numeric integration = 16.000989396385798
+cycle= 1 E= -79.0905559806062  delta_E= -2.85  |g|= 3.69  |ddm|= 43.4
+  HOMO = 0.447467855314  LUMO = 0.528130047436  gap/eV = 2.19493
+nelec by numeric integration = 16.002311725187308
+cycle= 2 E= -78.8960608683126  delta_E= 0.194  |g|=  6.4  |ddm|= 28.4
+  HOMO = 0.289944203476  LUMO = 0.465530871005  gap/eV = 4.77796
+nelec by numeric integration = 16.001388965763063
+cycle= 3 E= -79.1792912891333  delta_E= -0.283  |g|= 0.181  |ddm|= 18.3
+  HOMO = 0.291905610553  LUMO = 0.464311919214  gap/eV = 4.69141
+nelec by numeric integration = 16.001412775173403
+cycle= 4 E= -79.1794273146405  delta_E= -0.000136  |g|= 0.0635  |ddm|= 0.309
+  HOMO = 0.291966277311  LUMO = 0.46405148766  gap/eV = 4.68268
+nelec by numeric integration = 16.00141709073511
+cycle= 5 E= -79.1794368370294  delta_E= -9.52e-06  |g|= 0.0101  |ddm|= 0.0895
+  HOMO = 0.29165268874  LUMO = 0.463865082533  gap/eV = 4.68614
+nelec by numeric integration = 16.00141624116238
+cycle= 6 E= -79.1794374730655  delta_E= -6.36e-07  |g|= 0.000433  |ddm|= 0.0403
+  HOMO = 0.291643572503  LUMO = 0.463859857073  gap/eV = 4.68624
+nelec by numeric integration = 16.001416225894587
+cycle= 7 E= -79.1794374740171  delta_E= -9.52e-10  |g|= 3.57e-05  |ddm|= 0.00196
+  HOMO = 0.29164299203  LUMO = 0.463859567618  gap/eV = 4.68625
+nelec by numeric integration = 16.00141622492054
+Extra cycle  E= -79.1794374740215  delta_E= -4.31e-12  |g|= 2.26e-05  |ddm|= 0.000212
+converged SCF energy = -79.1794374740215
+
+WARN: DF integrals for HF exchange were not initialized. df.j_only cannot be used with hybrid functional. DF integrals will be rebuilt.
+
+
+
+******** <class 'pyscf.pbc.df.df.GDF'> ********
+auxbasis = def2-universal-jkfit
+exp_to_discard = None
+_cderi = /scratch/hpc-prf-dyncrys/eprop2d1_Jan/39_gw_p44/0171_mgo_gap_all_electron_pyscf/tmp/tmpswdngzrb  where DF integrals are loaded (readonly).
+len(kpts) = 27
+Drop 0 primitive fitting functions
+make aux basis, num shells = 59, num cGTOs = 189
+auxcell.rcut 29.449439821207438
+
+WARN: File /scratch/hpc-prf-dyncrys/eprop2d1_Jan/39_gw_p44/0171_mgo_gap_all_electron_pyscf/tmp/tmpswdngzrb (specified by ._cderi) is overwritten by GDF initialization.
+
+
+
+******** <class 'pyscf.pbc.df.rsdf_builder._RSGDFBuilder'> ********
+mesh = [7 7 7] (343 PWs)
+ke_cutoff = 5.610919388232596
+omega = 0.2822078362144281
+exclude_d_aux = True
+exclude_dd_block = True
+j2c_eig_always = False
+has_long_range = True
+RESULT gth 3 AOs 75 PBE gap at Gamma 4.686 HF@PBE gap 15.473 eV
+RESULT band 8 e 7.936 Sx -25.936 vxc -20.217
+RESULT band 9 e 12.622 Sx -8.576 vxc -13.644

@@ -56,7 +56,7 @@
       &GW
         EPS_FILTER 1.0E-10
         FREQ_MAX_FIT 27.211
-        NUM_TIME_FREQ_POINTS 12
+        NUM_TIME_FREQ_POINTS 24
         &RI_RS
           TIKHONOV 1.0E-8
           &AUTO_RI
